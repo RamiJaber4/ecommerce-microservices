@@ -1,23 +1,25 @@
-import os
+from collections.abc import Iterator
+from functools import lru_cache
 
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy import Engine, create_engine
+from sqlalchemy.orm import Session, sessionmaker
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+from user_service.core.config import get_settings
 
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL environment variable is not set")
 
-engine = create_engine(DATABASE_URL)
+# The engine is built lazily so importing the app never requires DATABASE_URL (e.g. in tests).
+@lru_cache
+def get_engine() -> Engine:
+    return create_engine(get_settings().database_url)
 
-SessionLocal = sessionmaker(
-    bind=engine,
-    autoflush=False,
-    autocommit=False,
-)
 
-def get_db():
-    db = SessionLocal()
+@lru_cache
+def get_session_factory() -> sessionmaker[Session]:
+    return sessionmaker(bind=get_engine(), autoflush=False)
+
+
+def get_db() -> Iterator[Session]:
+    db = get_session_factory()()
     try:
         yield db
     finally:

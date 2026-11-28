@@ -1,0 +1,37 @@
+name: ecommerce
+
+# Local development only: the credentials below are throwaway defaults, not production secrets.
+services:
+  # Each service owns its database, so every service gets its own PostgreSQL instance.
+  user-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: user_service
+      POSTGRES_PASSWORD: user_service
+      POSTGRES_DB: user_service
+    ports:
+      - "5433:5432"
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user_service -d user_service"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  user-service:
+    build:
+      context: ../services/user-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://user_service:user_service@user-db:5432/user_service
+    ports:
+      - "8001:8000"
+    depends_on:
+      user-db:
+        condition: service_healthy
+    # Apply pending migrations before serving. Fine for local dev; a real deployment would run
+    # migrations as a separate one-off job.
+    command: sh -c "alembic upgrade head && uvicorn user_service.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  user-db-data:
