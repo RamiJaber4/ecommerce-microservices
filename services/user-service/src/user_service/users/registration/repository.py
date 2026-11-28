@@ -24,6 +24,5 @@ class UserRepository:
         )
 
         self.session.add(user)
-        
 
         return user

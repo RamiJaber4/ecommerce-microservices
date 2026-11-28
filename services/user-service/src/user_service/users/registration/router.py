@@ -1,7 +1,10 @@
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from user_service.database.session import get_db
+from user_service.users.registration.exceptions import EmailAlreadyRegisteredError
 from user_service.users.registration.schemas import UserCreate, UserResponse
 from user_service.users.registration.service import UserService
 
@@ -15,7 +18,7 @@ router = APIRouter(prefix="/users", tags=["Users"])
 )
 def register_user(
     user_data: UserCreate,
-    db: Session = Depends(get_db),
+    db: Annotated[Session, Depends(get_db)],
 ):
     user_service = UserService(db)
 
@@ -27,7 +30,7 @@ def register_user(
 
         return user
 
-    except ValueError as error:
+    except EmailAlreadyRegisteredError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
