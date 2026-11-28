@@ -6,9 +6,22 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from user_service.core.config import get_settings
 from user_service.database.models import Base
 from user_service.database.session import get_db
 from user_service.main import app
+
+TEST_JWT_SECRET = "test-secret-key-that-is-at-least-32-bytes-long"
+
+
+@pytest.fixture(autouse=True)
+def settings_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    # Settings are cached, so clear the cache around each test to pick up these values.
+    monkeypatch.setenv("DATABASE_URL", "sqlite://")
+    monkeypatch.setenv("JWT_SECRET_KEY", TEST_JWT_SECRET)
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 @pytest.fixture

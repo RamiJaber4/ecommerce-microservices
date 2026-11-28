@@ -1,6 +1,7 @@
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from user_service.core.email import normalize_email
 from user_service.core.security import hash_password
 from user_service.database.models import User
 from user_service.users.registration.exceptions import EmailAlreadyRegisteredError
@@ -14,7 +15,7 @@ class UserService:
         self.repository = UserRepository(session)
 
     def register_user(self, email: str, password: str) -> User:
-        email = email.strip().lower()
+        email = normalize_email(email)
 
         if self.repository.get_by_email(email):
             raise EmailAlreadyRegisteredError()

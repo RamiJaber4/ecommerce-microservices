@@ -24,6 +24,7 @@ services:
       context: ../services/user-service
     environment:
       DATABASE_URL: postgresql+psycopg://user_service:user_service@user-db:5432/user_service
+      JWT_SECRET_KEY: local-dev-only-jwt-secret-not-for-production
     ports:
       - "8001:8000"
     depends_on:

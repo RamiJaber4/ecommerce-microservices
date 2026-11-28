@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from user_service.core.config import get_settings
 
@@ -18,6 +19,14 @@ def test_settings_read_database_url_from_environment(monkeypatch: pytest.MonkeyP
         assert get_settings().database_url == "postgresql+psycopg://user:secret@localhost:5432/users"
     finally:
         get_settings.cache_clear()
+
+
+def test_short_jwt_secret_is_rejected(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("JWT_SECRET_KEY", "too-short")
+    get_settings.cache_clear()
+
+    with pytest.raises(ValidationError):
+        get_settings()
 
 
 def test_importing_app_does_not_require_database_url(tmp_path: Path):
