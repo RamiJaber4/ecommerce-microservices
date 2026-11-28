@@ -1,16 +1,39 @@
 # User Service
 
-Handles user registration (authentication and profile management are planned). Built with FastAPI,
+Handles user registration and authentication (profile management is planned). Built with FastAPI,
 SQLAlchemy and PostgreSQL; this service owns the `users` table.
 
 ## Endpoints
 
-| Method | Path     | Description                                   |
-| ------ | -------- | --------------------------------------------- |
-| POST   | `/users` | Register a user (`201`, `409` duplicate email, `422` invalid input) |
+| Method | Path          | Description                                                           |
+| ------ | ------------- | --------------------------------------------------------------------- |
+| POST   | `/users`      | Register a user (`201`, `409` duplicate email, `422` invalid input)   |
+| POST   | `/auth/login` | Exchange email + password for a JWT access token (`200`, `401`)       |
+| GET    | `/auth/me`    | Return the user the bearer token belongs to (`200`, `401`)            |
 
 Emails are trimmed and lower-cased before they are stored, so `Rami@Example.com` and
 `rami@example.com` are the same account.
+
+## Authentication
+
+`/auth/login` follows the OAuth2 password flow: it takes **form fields** `username` (the email)
+and `password`, and returns `{"access_token": "...", "token_type": "bearer"}`. Send the token as
+`Authorization: Bearer <token>`. In `/docs`, the **Authorize** button does this for you.
+
+- Tokens are HS256-signed JWTs carrying `sub` (user id), `role`, `iat` and `exp`
+  (30 minutes by default).
+- Unknown email, wrong password and inactive account all return the same `401`, and an unknown
+  email still costs one password hash, so responses do not reveal which emails are registered.
+- Every authenticated request re-checks that the user still exists and is active.
+- Password hashes made with older Argon2 parameters are upgraded on the next successful login.
+
+## Configuration
+
+| Variable                      | Required | Default | Notes                         |
+| ----------------------------- | -------- | ------- | ----------------------------- |
+| `DATABASE_URL`                | yes      |         | SQLAlchemy URL                |
+| `JWT_SECRET_KEY`              | yes      |         | At least 32 characters        |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | no       | `30`    |                               |
 
 ## Run with Docker (recommended)
 
@@ -29,7 +52,7 @@ Requires a running PostgreSQL (for example the `user-db` container from the comp
 
 ```bash
 cd services/user-service
-cp .env.example .env            # DATABASE_URL
+cp .env.example .env            # DATABASE_URL, JWT_SECRET_KEY
 uv sync
 uv run alembic upgrade head
 uv run uvicorn user_service.main:app --app-dir src --reload
