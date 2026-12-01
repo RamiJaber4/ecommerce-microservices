@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A newer push to the same branch makes the older run pointless.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      # Ruff is a dev dependency of the root project; each service's config extends the root one.
+      - run: uv sync --frozen
+      - run: uv run --frozen ruff check .
+
+  user-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/user-service
+
+    services:
+      # Same image as infrastructure/docker-compose.yml, so tests run against the real database.
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: user_service
+          POSTGRES_PASSWORD: user_service
+          POSTGRES_DB: user_service
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U user_service -d user_service"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      # conftest.py creates this database if it is missing and refuses any name not ending in _test.
+      TEST_DATABASE_URL: postgresql+psycopg://user_service:user_service@localhost:5432/user_service_test
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest
