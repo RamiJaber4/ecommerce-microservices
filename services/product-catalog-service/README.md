@@ -4,8 +4,7 @@ Owns products, categories and inventory, including stock reservation for orders 
 [ADR 001](../../docs/architecture/01-service-boundaries.md)). Built with FastAPI, SQLAlchemy and
 PostgreSQL.
 
-> Status: categories and products. Inventory and stock reservation come in the following pull
-> requests.
+> Status: categories, products and inventory. Stock reservation for orders comes next.
 
 ## Endpoints
 
@@ -23,6 +22,9 @@ Reads are public; writes need an admin token (`401` without a token, `403` for a
 | GET    | `/products/{id}`        | anyone | One product; inactive ones are `404` except for admins |
 | POST   | `/products`             | admin  | Create (`201`, `409` SKU taken, `422` incl. unknown category) |
 | PATCH  | `/products/{id}`        | admin  | Partial update (`404`, `422`) |
+| GET    | `/products/{id}/inventory` | admin | On hand, reserved and available stock (`404`) |
+| POST   | `/products/{id}/inventory/adjustments` | admin | `{"delta": 10, "note": "delivery"}`; `409` if stock would drop below 0 or below what is reserved |
+| GET    | `/products/{id}/inventory/movements` | admin | History of stock changes, newest first (`limit`, `offset`) |
 
 ### Data rules
 
@@ -40,6 +42,13 @@ Reads are public; writes need an admin token (`401` without a token, `403` for a
   this schema.
 - Uniqueness and the category reference are enforced by database constraints, so they hold even
   under concurrent requests; the API maps their violations to `409`/`422`.
+- **Inventory**: every product has one stock row (created with it) holding `quantity_on_hand`
+  and `quantity_reserved`; available = on hand - reserved. CHECK constraints in the database keep
+  both non-negative and `reserved <= on_hand`, whatever writes them.
+- **Stock changes are atomic**: an adjustment is a single conditional
+  `UPDATE ... SET on_hand = on_hand + :delta WHERE on_hand + :delta >= reserved`, never a read
+  followed by a write, so concurrent changes are neither lost nor able to oversell. Every change
+  is recorded in `stock_movements` (who, how much, resulting stock, note).
 - `PATCH` changes only the fields sent; `null` clears an optional field and is a `422` for a
   required one. Unknown fields are a `422`.
 
