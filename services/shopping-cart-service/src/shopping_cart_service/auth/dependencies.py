@@ -1,0 +1,41 @@
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from shopping_cart_service.auth.tokens import (
+    InvalidTokenError,
+    KeySetUnavailableError,
+    Principal,
+    verify_access_token,
+)
+
+# Tokens come from the User Service's /auth/login. In /docs, paste one into "Authorize".
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def get_current_principal(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> Principal:
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise unauthorized
+
+    try:
+        # Trusted until it expires; this service does not look the user up (see ADR 002).
+        return verify_access_token(credentials.credentials)
+    except InvalidTokenError as error:
+        raise unauthorized from error
+    except KeySetUnavailableError as error:
+        # Not the client's fault, so not a 401 that would make it drop a valid token.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication is temporarily unavailable",
+        ) from error
+
+
+CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]

@@ -84,3 +84,33 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run --frozen pytest
+
+  shopping-cart-service:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/shopping-cart-service
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shopping_cart
+          POSTGRES_PASSWORD: shopping_cart
+          POSTGRES_DB: shopping_cart
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shopping_cart -d shopping_cart"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      TEST_DATABASE_URL: postgresql+psycopg://shopping_cart:shopping_cart@localhost:5432/shopping_cart_test
+
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest
