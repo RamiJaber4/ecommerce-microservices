@@ -22,10 +22,12 @@ class UserRepository:
         self,
         email: str,
         hashed_password: str,
+        full_name: str | None = None,
     ) -> User:
         user = User(
             email=email,
             hashed_password=hashed_password,
+            full_name=full_name,
         )
 
         self.session.add(user)

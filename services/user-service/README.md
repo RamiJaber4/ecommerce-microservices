@@ -1,6 +1,6 @@
 # User Service
 
-Handles user registration and authentication (profile management is planned). Built with FastAPI,
+Handles user registration, authentication and profile management. Built with FastAPI,
 SQLAlchemy and PostgreSQL; this service owns the `users` table.
 
 ## Endpoints
@@ -10,6 +10,12 @@ SQLAlchemy and PostgreSQL; this service owns the `users` table.
 | POST   | `/users`      | Register a user (`201`, `409` duplicate email, `422` invalid input)   |
 | POST   | `/auth/login` | Exchange email + password for a JWT access token (`200`, `401`)       |
 | GET    | `/auth/me`    | Return the user the bearer token belongs to (`200`, `401`)            |
+| GET    | `/users/me`   | Same as `/auth/me`, under the profile resource (`200`, `401`)         |
+| PATCH  | `/users/me`   | Update `full_name`; omitted fields are kept, `null` clears (`200`, `401`, `422`) |
+| PUT    | `/users/me/password` | Change password with `current_password` + `new_password` (`204`, `400`, `401`, `422`) |
+
+`POST /users` also accepts an optional `full_name`. Email and role cannot be changed through the
+profile endpoints; sending them is a `422`.
 
 Emails are trimmed and lower-cased before they are stored, so `Rami@Example.com` and
 `rami@example.com` are the same account.
@@ -20,8 +26,11 @@ Emails are trimmed and lower-cased before they are stored, so `Rami@Example.com`
 and `password`, and returns `{"access_token": "...", "token_type": "bearer"}`. Send the token as
 `Authorization: Bearer <token>`. In `/docs`, the **Authorize** button does this for you.
 
-- Tokens are HS256-signed JWTs carrying `sub` (user id), `role`, `iat` and `exp`
+- Tokens are HS256-signed JWTs carrying `sub` (user id), `role`, `ver`, `iat` and `exp`
   (30 minutes by default).
+- `ver` is the user's `token_version`. Changing the password increments it, which revokes every
+  token issued before the change (including the one used to change it), so the client logs in
+  again.
 - Unknown email, wrong password and inactive account all return the same `401`, and an unknown
   email still costs one password hash, so responses do not reveal which emails are registered.
 - Every authenticated request re-checks that the user still exists and is active.

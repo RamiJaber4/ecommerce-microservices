@@ -38,6 +38,7 @@ def make_token(**overrides) -> str:
     claims = {
         "sub": str(uuid7()),
         "role": "customer",
+        "ver": 0,
         "iat": now,
         "exp": now + timedelta(minutes=5),
     }
@@ -71,6 +72,7 @@ def test_login_returns_bearer_token_for_user(client: TestClient, registered_user
     claims = jwt.decode(body["access_token"], secret(), algorithms=["HS256"])
     assert UUID(claims["sub"]) == UUID(registered_user["id"])
     assert claims["role"] == "customer"
+    assert claims["ver"] == 0
     assert claims["exp"] > claims["iat"]
 
 
@@ -175,6 +177,8 @@ def test_me_with_expired_token_returns_401(client: TestClient, registered_user: 
         ),
         pytest.param(lambda: make_token(sub="not-a-uuid"), id="sub-not-uuid"),
         pytest.param(lambda: make_token(exp=None), id="missing-exp"),
+        pytest.param(lambda: make_token(ver=None), id="missing-ver"),
+        pytest.param(lambda: make_token(ver="0"), id="ver-not-int"),
     ],
 )
 def test_me_with_invalid_token_returns_401(client: TestClient, build_token):
