@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from product_catalog_service.database.errors import violated_constraint
-from product_catalog_service.database.models import Product
+from product_catalog_service.database.models import InventoryItem, Product
 from product_catalog_service.products.exceptions import (
     ProductNotFoundError,
     SkuAlreadyExistsError,
@@ -49,7 +49,8 @@ class ProductService:
 
     def create(self, fields: dict[str, Any]) -> Product:
         product = Product(**fields)
-        self.session.add(product)
+        # Same transaction as the product, so a product never exists without its stock row.
+        self.session.add_all([product, InventoryItem(product=product)])
         self._commit()
         return product
 
