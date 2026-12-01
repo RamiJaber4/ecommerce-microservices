@@ -41,6 +41,42 @@ services:
       && alembic upgrade head
       && uvicorn user_service.main:app --host 0.0.0.0 --port 8000"
 
+  product-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: product_catalog
+      POSTGRES_PASSWORD: product_catalog
+      POSTGRES_DB: product_catalog
+    ports:
+      - "5434:5432"
+    volumes:
+      - product-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U product_catalog -d product_catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  product-catalog-service:
+    build:
+      context: ../services/product-catalog-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://product_catalog:product_catalog@product-db:5432/product_catalog
+      # Verifies access tokens with the User Service's public keys; it holds no signing key.
+      JWKS_URL: http://user-service:8000/.well-known/jwks.json
+    ports:
+      - "8002:8000"
+    depends_on:
+      product-db:
+        condition: service_healthy
+      # Only needed when the first token arrives (keys are fetched lazily), so not "healthy".
+      user-service:
+        condition: service_started
+    command: >-
+      sh -c "alembic upgrade head
+      && uvicorn product_catalog_service.main:app --host 0.0.0.0 --port 8000"
+
 volumes:
   user-db-data:
+  product-db-data:
   jwt-keys:
