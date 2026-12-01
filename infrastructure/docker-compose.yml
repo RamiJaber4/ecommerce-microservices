@@ -78,6 +78,44 @@ services:
       sh -c "alembic upgrade head
       && uvicorn product_catalog_service.main:app --host 0.0.0.0 --port 8000"
 
+  cart-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shopping_cart
+      POSTGRES_PASSWORD: shopping_cart
+      POSTGRES_DB: shopping_cart
+    ports:
+      - "5435:5432"
+    volumes:
+      - cart-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shopping_cart -d shopping_cart"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  shopping-cart-service:
+    build:
+      context: ../services/shopping-cart-service
+    environment:
+      DATABASE_URL: postgresql+psycopg://shopping_cart:shopping_cart@cart-db:5432/shopping_cart
+      JWKS_URL: http://user-service:8000/.well-known/jwks.json
+      # Prices and availability come from the catalog's public API on every read.
+      CATALOG_URL: http://product-catalog-service:8000
+    ports:
+      - "8003:8000"
+    depends_on:
+      cart-db:
+        condition: service_healthy
+      # Both are called lazily (and the cart degrades without the catalog), so not "healthy".
+      user-service:
+        condition: service_started
+      product-catalog-service:
+        condition: service_started
+    command: >-
+      sh -c "alembic upgrade head
+      && uvicorn shopping_cart_service.main:app --host 0.0.0.0 --port 8000"
+
   # Releases stock held by orders that never finished. Same image, different command; a real
   # deployment would run the command on a scheduler (e.g. a Kubernetes CronJob) instead.
   reservation-expiry:
@@ -94,4 +132,5 @@ services:
 volumes:
   user-db-data:
   product-db-data:
+  cart-db-data:
   jwt-keys:
