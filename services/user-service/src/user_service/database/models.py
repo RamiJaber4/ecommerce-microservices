@@ -35,6 +35,7 @@ class User(Base):
     )
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     hashed_password: Mapped[str] = mapped_column(String(255))
+    full_name: Mapped[str | None] = mapped_column(String(100))
     role: Mapped[UserRole] = mapped_column(
         # A plain VARCHAR instead of a native PostgreSQL ENUM: adding a role later is then a
         # normal migration rather than ALTER TYPE. values_callable stores "customer", not
@@ -49,6 +50,9 @@ class User(Base):
         server_default=UserRole.CUSTOMER.value,
     )
     is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+    # Copied into every access token as "ver". Bumping it (on a password change) makes every
+    # token issued before then fail verification, without keeping a list of revoked tokens.
+    token_version: Mapped[int] = mapped_column(default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),

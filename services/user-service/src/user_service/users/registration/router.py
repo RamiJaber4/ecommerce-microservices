@@ -26,6 +26,7 @@ def register_user(
         user = user_service.register_user(
             email=user_data.email,
             password=user_data.password,
+            full_name=user_data.full_name,
         )
 
         return user

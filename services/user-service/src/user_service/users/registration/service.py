@@ -14,7 +14,7 @@ class UserService:
         self.session = session
         self.repository = UserRepository(session)
 
-    def register_user(self, email: str, password: str) -> User:
+    def register_user(self, email: str, password: str, full_name: str | None = None) -> User:
         email = normalize_email(email)
 
         if self.repository.get_by_email(email):
@@ -26,6 +26,7 @@ class UserService:
             user = self.repository.create(
                 email=email,
                 hashed_password=hashed_password,
+                full_name=full_name,
             )
 
             self.session.commit()

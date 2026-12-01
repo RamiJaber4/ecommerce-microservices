@@ -24,14 +24,14 @@ def get_current_user(
     )
 
     try:
-        user_id = decode_access_token(token)
+        claims = decode_access_token(token)
     except InvalidTokenError as error:
         raise unauthorized from error
 
-    # A valid signature is not enough: the account may have been deleted or deactivated since
-    # the token was issued.
-    user = UserRepository(db).get_by_id(user_id)
-    if user is None or not user.is_active:
+    # A valid signature is not enough: since the token was issued the account may have been
+    # deleted or deactivated, or its password changed (which bumps token_version).
+    user = UserRepository(db).get_by_id(claims.user_id)
+    if user is None or not user.is_active or user.token_version != claims.token_version:
         raise unauthorized
 
     return user
