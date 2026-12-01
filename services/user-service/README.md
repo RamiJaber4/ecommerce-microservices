@@ -43,6 +43,23 @@ and `password`, and returns `{"access_token": "...", "token_type": "bearer"}`. S
   and has the token's `ver`. Other services trust the token until it expires.
 - Password hashes made with older Argon2 parameters are upgraded on the next successful login.
 
+## Admin users
+
+Everyone registers as a `customer`. There is deliberately no API for granting roles; an operator
+with database access runs:
+
+```bash
+# Docker (from the repository root)
+docker compose -f infrastructure/docker-compose.yml exec user-service \
+  python -m user_service.cli set-role rami@example.com admin
+
+# Locally (from services/user-service)
+PYTHONPATH=src uv run python -m user_service.cli set-role rami@example.com admin
+```
+
+Changing a role revokes the user's existing tokens (they carry the old role), so the user logs
+in again to get an admin token.
+
 ## Configuration
 
 | Variable                      | Required | Default | Notes                         |
