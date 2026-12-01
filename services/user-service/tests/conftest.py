@@ -5,12 +5,15 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from user_service.core.config import get_settings
+from user_service.core.keys import get_signing_key
 from user_service.database.models import Base
 from user_service.database.session import get_db
 from user_service.main import app
@@ -22,7 +25,15 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL",
     "postgresql+psycopg://user_service:user_service@localhost:5433/user_service_test",
 )
-TEST_JWT_SECRET = "test-secret-key-that-is-at-least-32-bytes-long"
+
+
+def generate_private_key_pem() -> str:
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    return key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()).decode()
+
+
+# Generated per test run, so no key material is committed to the repository.
+TEST_PRIVATE_KEY_PEM = generate_private_key_pem()
 
 
 def _ensure_database_exists(url: str) -> None:
@@ -63,12 +74,19 @@ def _alembic_config() -> Config:
 
 @pytest.fixture(autouse=True)
 def settings_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    # Settings are cached, so clear the cache around each test to pick up these values.
+    # Settings and the parsed key are cached, so clear the caches around each test to pick up
+    # these values.
     monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
-    monkeypatch.setenv("JWT_SECRET_KEY", TEST_JWT_SECRET)
-    get_settings.cache_clear()
+    monkeypatch.setenv("JWT_PRIVATE_KEY", TEST_PRIVATE_KEY_PEM)
+    monkeypatch.delenv("JWT_PRIVATE_KEY_FILE", raising=False)
+    _clear_caches()
     yield
+    _clear_caches()
+
+
+def _clear_caches() -> None:
     get_settings.cache_clear()
+    get_signing_key.cache_clear()
 
 
 @pytest.fixture(scope="session")
@@ -79,7 +97,7 @@ def migrated_engine() -> Iterator[Engine]:
     # the migrations work on PostgreSQL. alembic/env.py reads DATABASE_URL from the settings.
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
-        monkeypatch.setenv("JWT_SECRET_KEY", TEST_JWT_SECRET)
+        monkeypatch.setenv("JWT_PRIVATE_KEY", TEST_PRIVATE_KEY_PEM)
         get_settings.cache_clear()
         command.downgrade(_alembic_config(), "base")
         command.upgrade(_alembic_config(), "head")

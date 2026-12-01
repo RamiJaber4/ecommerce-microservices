@@ -24,15 +24,23 @@ services:
       context: ../services/user-service
     environment:
       DATABASE_URL: postgresql+psycopg://user_service:user_service@user-db:5432/user_service
-      JWT_SECRET_KEY: local-dev-only-jwt-secret-not-for-production
+      # Generated on first start and kept in the jwt-keys volume, so no key is committed here.
+      # Other services verify tokens with the public key from /.well-known/jwks.json.
+      JWT_PRIVATE_KEY_FILE: /keys/jwt_private_key.pem
+    volumes:
+      - jwt-keys:/keys
     ports:
       - "8001:8000"
     depends_on:
       user-db:
         condition: service_healthy
-    # Apply pending migrations before serving. Fine for local dev; a real deployment would run
-    # migrations as a separate one-off job.
-    command: sh -c "alembic upgrade head && uvicorn user_service.main:app --host 0.0.0.0 --port 8000"
+    # Create the dev signing key if missing and apply pending migrations before serving. Fine
+    # for local dev; a real deployment provisions the key and runs migrations as one-off jobs.
+    command: >-
+      sh -c "python -m user_service.core.generate_dev_key /keys/jwt_private_key.pem
+      && alembic upgrade head
+      && uvicorn user_service.main:app --host 0.0.0.0 --port 8000"
 
 volumes:
   user-db-data:
+  jwt-keys:
