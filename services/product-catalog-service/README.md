@@ -18,7 +18,7 @@ Reads are public; writes need an admin token (`401` without a token, `403` for a
 | POST   | `/categories`           | admin  | Create (`201`, `409` slug taken, `422`) |
 | PATCH  | `/categories/{id}`      | admin  | Partial update (`404`, `409`, `422`) |
 | DELETE | `/categories/{id}`      | admin  | Delete (`204`, `404`, `409` while it has products) |
-| GET    | `/products`             | anyone | Paged list, newest first: `category_id`, `q` (name search), `limit` (1-100, default 20), `offset`; `include_inactive=true` is admin only |
+| GET    | `/products`             | anyone | Paged list, newest first: `category_id`, `ids` (repeatable, up to 100; for fetching a known set such as a cart), `q` (name search), `limit` (1-100, default 20), `offset`; `include_inactive=true` is admin only |
 | GET    | `/products/{id}`        | anyone | One product; inactive ones are `404` except for admins |
 | POST   | `/products`             | admin  | Create (`201`, `409` SKU taken, `422` incl. unknown category) |
 | PATCH  | `/products/{id}`        | admin  | Partial update (`404`, `422`) |

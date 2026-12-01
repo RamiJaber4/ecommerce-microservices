@@ -311,3 +311,24 @@ def test_update_unknown_product_returns_404(client: TestClient, admin_headers: d
 def test_writes_need_admin(client: TestClient, customer_headers: dict, method: str, path: str):
     assert client.request(method, path, json={}).status_code == 401
     assert client.request(method, path, json={}, headers=customer_headers).status_code == 403
+
+
+def test_list_by_ids_returns_only_those_active_products(
+    client: TestClient,
+    create_product,
+):
+    wanted = create_product(sku="A")
+    hidden = create_product(sku="B", is_active=False)
+    create_product(sku="C")
+
+    response = client.get("/products", params={"ids": [wanted["id"], hidden["id"], UNKNOWN_ID]})
+
+    # Inactive and unknown ids are left out rather than failing the whole request.
+    assert response.status_code == 200
+    assert [p["id"] for p in response.json()["items"]] == [wanted["id"]]
+
+
+def test_list_by_too_many_ids_returns_422(client: TestClient):
+    ids = [f"0190f0f0-0000-7000-8000-{n:012d}" for n in range(101)]
+
+    assert client.get("/products", params={"ids": ids}).status_code == 422

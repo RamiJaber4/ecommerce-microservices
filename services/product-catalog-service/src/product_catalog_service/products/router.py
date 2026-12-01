@@ -22,6 +22,9 @@ from product_catalog_service.products.service import ProductFilter, ProductServi
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
+# Matches the largest page, so one request can always return every requested product.
+MAX_IDS = 100
+
 Db = Annotated[Session, Depends(get_db)]
 
 
@@ -34,6 +37,14 @@ def list_products(
     db: Db,
     principal: OptionalPrincipal,
     category_id: UUID | None = None,
+    ids: Annotated[
+        list[UUID] | None,
+        Query(
+            max_length=MAX_IDS,
+            description="Only these products (repeat the parameter). Missing or inactive ones "
+            "are simply not returned.",
+        ),
+    ] = None,
     q: Annotated[str | None, Query(max_length=100, description="Search in product names")] = None,
     include_inactive: Annotated[bool, Query(description="Admins only")] = False,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -48,6 +59,7 @@ def list_products(
     filters = ProductFilter(
         category_id=category_id,
         search=q.strip() if q else None,
+        ids=frozenset(ids) if ids else None,
         include_inactive=include_inactive,
     )
     items, total = ProductService(db).list(filters, limit=limit, offset=offset)

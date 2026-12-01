@@ -20,6 +20,8 @@ class ProductFilter:
     category_id: UUID | None = None
     search: str | None = None
     include_inactive: bool = False
+    # Fetch specific products in one call (e.g. everything in a cart) instead of one by one.
+    ids: frozenset[UUID] | None = None
 
 
 def _escape_like(text: str) -> str:
@@ -67,6 +69,8 @@ class ProductService:
             query = query.where(Product.is_active)
         if filters.category_id is not None:
             query = query.where(Product.category_id == filters.category_id)
+        if filters.ids is not None:
+            query = query.where(Product.id.in_(filters.ids))
         if filters.search:
             query = query.where(
                 Product.name.ilike(f"%{_escape_like(filters.search)}%", escape="\\")
