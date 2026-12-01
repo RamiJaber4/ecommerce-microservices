@@ -60,10 +60,12 @@ services:
   product-catalog-service:
     build:
       context: ../services/product-catalog-service
-    environment:
+    environment: &product-catalog-env
       DATABASE_URL: postgresql+psycopg://product_catalog:product_catalog@product-db:5432/product_catalog
       # Verifies access tokens with the User Service's public keys; it holds no signing key.
       JWKS_URL: http://user-service:8000/.well-known/jwks.json
+      # Sent by the Order Service to the /internal endpoints. Local dev value only.
+      INTERNAL_API_KEY: local-dev-only-internal-api-key-not-for-production
     ports:
       - "8002:8000"
     depends_on:
@@ -75,6 +77,19 @@ services:
     command: >-
       sh -c "alembic upgrade head
       && uvicorn product_catalog_service.main:app --host 0.0.0.0 --port 8000"
+
+  # Releases stock held by orders that never finished. Same image, different command; a real
+  # deployment would run the command on a scheduler (e.g. a Kubernetes CronJob) instead.
+  reservation-expiry:
+    build:
+      context: ../services/product-catalog-service
+    environment: *product-catalog-env
+    depends_on:
+      # Waits for the API container, which applies the migrations this needs.
+      product-catalog-service:
+        condition: service_started
+    restart: unless-stopped
+    command: python -m product_catalog_service.cli release-expired-reservations --every 60
 
 volumes:
   user-db-data:
