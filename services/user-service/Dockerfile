@@ -16,7 +16,10 @@ COPY alembic.ini ./
 COPY alembic ./alembic
 COPY src ./src
 
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app \
+    # Mount point for the JWT signing key. A named volume mounted here starts with this
+    # ownership, so the non-root app user can create the local development key in it.
+    && mkdir /keys && chown app /keys
 USER app
 
 EXPOSE 8000
