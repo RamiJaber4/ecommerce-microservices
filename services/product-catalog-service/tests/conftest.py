@@ -33,6 +33,7 @@ TEST_DATABASE_URL = os.environ.get(
 # Never fetched: tests serve the key set from memory (see fake_jwks below).
 TEST_JWKS_URL = "http://user-service.invalid/.well-known/jwks.json"
 TEST_KID = "test-key"
+TEST_INTERNAL_API_KEY = "test-internal-api-key-at-least-32-characters"
 
 
 def generate_private_key() -> rsa.RSAPrivateKey:
@@ -97,6 +98,7 @@ def settings_env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     # Settings and the JWKS client are cached, so clear the caches around each test.
     monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
     monkeypatch.setenv("JWKS_URL", TEST_JWKS_URL)
+    monkeypatch.setenv("INTERNAL_API_KEY", TEST_INTERNAL_API_KEY)
     _clear_caches()
     yield
     _clear_caches()
@@ -159,6 +161,7 @@ def migrated_engine() -> Iterator[Engine]:
     with pytest.MonkeyPatch.context() as monkeypatch:
         monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
         monkeypatch.setenv("JWKS_URL", TEST_JWKS_URL)
+        monkeypatch.setenv("INTERNAL_API_KEY", TEST_INTERNAL_API_KEY)
         get_settings.cache_clear()
         command.downgrade(_alembic_config(), "base")
         command.upgrade(_alembic_config(), "head")

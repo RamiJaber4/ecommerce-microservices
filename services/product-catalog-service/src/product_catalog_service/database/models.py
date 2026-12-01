@@ -107,6 +107,8 @@ class InventoryItem(Base):
 
 class StockMovementKind(StrEnum):
     ADJUSTMENT = "adjustment"
+    # Units leaving the warehouse for a paid order (a committed reservation).
+    SALE = "sale"
 
 
 class StockMovement(Base):
@@ -138,3 +140,57 @@ class StockMovement(Base):
         DateTime(timezone=True),
         server_default=func.now(),
     )
+
+
+class ReservationStatus(StrEnum):
+    # Stock is held for the order (quantity_reserved), but has not left the warehouse.
+    RESERVED = "reserved"
+    # The order was cancelled or failed, or the hold expired: the units are available again.
+    RELEASED = "released"
+    # The order was paid: the units left quantity_on_hand for good.
+    COMMITTED = "committed"
+
+
+def _enum_column(enum: type[StrEnum]) -> Enum:
+    # VARCHAR rather than a native ENUM, so adding a value is a plain migration.
+    return Enum(
+        enum,
+        native_enum=False,
+        length=20,
+        values_callable=lambda members: [member.value for member in members],
+    )
+
+
+class StockReservation(TimestampMixin, Base):
+    """Stock held for one order, created and settled by the Order Service."""
+
+    __tablename__ = "stock_reservations"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid7)
+    # Unique: one reservation per order. This is what makes "reserve" idempotent - a retried
+    # request finds the reservation it already made instead of holding the stock twice.
+    order_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), unique=True)
+    status: Mapped[ReservationStatus] = mapped_column(_enum_column(ReservationStatus))
+    # After this, a still-open reservation is released so abandoned orders cannot hold stock.
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+    items: Mapped[list["StockReservationItem"]] = relationship(
+        cascade="all, delete-orphan",
+        lazy="selectin",
+        order_by="StockReservationItem.product_id",
+    )
+
+
+class StockReservationItem(Base):
+    __tablename__ = "stock_reservation_items"
+    __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
+
+    reservation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("stock_reservations.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    product_id: Mapped[UUID] = mapped_column(
+        ForeignKey("products.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    quantity: Mapped[int]

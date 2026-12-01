@@ -31,7 +31,9 @@ def test_jwks_url_is_required(monkeypatch: pytest.MonkeyPatch):
 
 def test_importing_app_does_not_require_settings(tmp_path: Path):
     env = {
-        key: value for key, value in os.environ.items() if key not in {"DATABASE_URL", "JWKS_URL"}
+        key: value
+        for key, value in os.environ.items()
+        if key not in {"DATABASE_URL", "JWKS_URL", "INTERNAL_API_KEY"}
     }
     env["PYTHONPATH"] = str(SRC_DIR)
 

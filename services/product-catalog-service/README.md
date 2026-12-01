@@ -4,7 +4,7 @@ Owns products, categories and inventory, including stock reservation for orders 
 [ADR 001](../../docs/architecture/01-service-boundaries.md)). Built with FastAPI, SQLAlchemy and
 PostgreSQL.
 
-> Status: categories, products and inventory. Stock reservation for orders comes next.
+> Status: categories, products, inventory and stock reservation for orders.
 
 ## Endpoints
 
@@ -52,6 +52,43 @@ Reads are public; writes need an admin token (`401` without a token, `403` for a
 - `PATCH` changes only the fields sent; `null` clears an optional field and is a `422` for a
   required one. Unknown fields are a `422`.
 
+## Stock reservations (internal)
+
+The Order Service holds stock while a customer pays, then settles it. These endpoints are for
+services, not customers: they require the `X-Internal-Api-Key` header (`401` otherwise; a user's
+token, even an admin's, is not accepted) and are addressed by **order id**.
+
+| Method | Path | Description |
+| ------ | ---- | ----------- |
+| POST | `/internal/reservations` | `{"order_id", "items": [{"product_id", "quantity"}]}` - hold stock. `201` created, `200` replay, `409` not enough stock (`detail.product_id` says which) or a different reservation for this order, `422` unknown/inactive product or invalid body |
+| GET | `/internal/reservations/{order_id}` | Read (`404`) |
+| POST | `/internal/reservations/{order_id}/release` | Order cancelled or failed: give the units back |
+| POST | `/internal/reservations/{order_id}/commit` | Order paid: the units leave `quantity_on_hand` (recorded as a `sale` movement) |
+
+```
+            commit (paid)
+reserved ─────────────────▶ committed
+    │
+    │ release (cancelled / failed / hold expired)
+    ▼
+ released
+```
+
+- **Idempotent, so callers can retry safely.** `order_id` is unique: repeating a reserve returns
+  the existing reservation (`200`) without holding stock again, even when the retries arrive at
+  the same time. Repeating a release or commit is a no-op `200`. Going the other way (commit after
+  release, or release after commit) is a `409`.
+- **All or nothing.** Every line is held or none is; a failed reserve leaves no trace, so it can
+  simply be retried later (e.g. after a restock).
+- **Concurrency-safe.** Each line is one conditional
+  `UPDATE ... SET reserved = reserved + :q WHERE on_hand - reserved >= :q`, so concurrent orders
+  can never oversell. Lines are always locked in product-id order, so two orders sharing products
+  cannot deadlock. Release and commit lock the reservation row, so they settle it exactly once.
+- **Holds expire.** A reservation still open `RESERVATION_TTL_MINUTES` (15) after it was made is
+  released by `python -m product_catalog_service.cli release-expired-reservations` (docker-compose
+  runs it every minute as `reservation-expiry`). A commit that arrives after that gets `409`: the
+  Order Service must then compensate, e.g. refund the payment.
+
 ## Authentication
 
 Access tokens are issued by the **User Service**. This service only verifies them
@@ -84,6 +121,8 @@ whether the user was deactivated or changed their password in the meantime.
 | `JWT_ISSUER`         | no       | `user-service` |                                        |
 | `JWT_AUDIENCE`       | no       | `ecommerce`    |                                        |
 | `JWKS_CACHE_SECONDS` | no       | `300`          |                                        |
+| `INTERNAL_API_KEY`   | yes      |                | At least 32 characters; shared with the Order Service |
+| `RESERVATION_TTL_MINUTES` | no  | `15`           | How long a reservation holds stock     |
 
 ## Run with Docker (recommended)
 
