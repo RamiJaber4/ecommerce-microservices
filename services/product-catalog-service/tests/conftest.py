@@ -202,3 +202,13 @@ def client(session_factory: sessionmaker[Session]) -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def admin_headers() -> dict[str, str]:
+    return bearer(make_token("admin"))
+
+
+@pytest.fixture
+def customer_headers() -> dict[str, str]:
+    return bearer(make_token("customer"))

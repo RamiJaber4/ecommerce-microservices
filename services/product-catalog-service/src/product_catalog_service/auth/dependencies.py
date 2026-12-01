@@ -43,6 +43,23 @@ def get_current_principal(
 CurrentPrincipal = Annotated[Principal, Depends(get_current_principal)]
 
 
+def get_optional_principal(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> Principal | None:
+    """For public endpoints that show more to some callers. No token means anonymous, but a
+    token that is present and invalid is still a 401, never silently treated as anonymous."""
+    if credentials is None:
+        return None
+    return get_current_principal(credentials)
+
+
+OptionalPrincipal = Annotated[Principal | None, Depends(get_optional_principal)]
+
+
+def is_admin(principal: Principal | None) -> bool:
+    return principal is not None and principal.role is Role.ADMIN
+
+
 def require_admin(principal: CurrentPrincipal) -> Principal:
     if principal.role is not Role.ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required")

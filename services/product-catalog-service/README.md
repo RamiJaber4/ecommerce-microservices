@@ -4,14 +4,44 @@ Owns products, categories and inventory, including stock reservation for orders 
 [ADR 001](../../docs/architecture/01-service-boundaries.md)). Built with FastAPI, SQLAlchemy and
 PostgreSQL.
 
-> Status: service skeleton with authentication. Categories, products, inventory and stock
-> reservation come in the following pull requests.
+> Status: categories and products. Inventory and stock reservation come in the following pull
+> requests.
 
 ## Endpoints
 
-| Method | Path      | Description              |
-| ------ | --------- | ------------------------ |
-| GET    | `/health` | Liveness check (`200`)   |
+Reads are public; writes need an admin token (`401` without a token, `403` for a customer).
+
+| Method | Path                    | Who    | Description |
+| ------ | ----------------------- | ------ | ----------- |
+| GET    | `/health`               | anyone | Liveness check |
+| GET    | `/categories`           | anyone | All categories, by name |
+| GET    | `/categories/{id}`      | anyone | One category (`404`) |
+| POST   | `/categories`           | admin  | Create (`201`, `409` slug taken, `422`) |
+| PATCH  | `/categories/{id}`      | admin  | Partial update (`404`, `409`, `422`) |
+| DELETE | `/categories/{id}`      | admin  | Delete (`204`, `404`, `409` while it has products) |
+| GET    | `/products`             | anyone | Paged list, newest first: `category_id`, `q` (name search), `limit` (1-100, default 20), `offset`; `include_inactive=true` is admin only |
+| GET    | `/products/{id}`        | anyone | One product; inactive ones are `404` except for admins |
+| POST   | `/products`             | admin  | Create (`201`, `409` SKU taken, `422` incl. unknown category) |
+| PATCH  | `/products/{id}`        | admin  | Partial update (`404`, `422`) |
+
+### Data rules
+
+- **Prices** are `NUMERIC(12,2)` and travel as JSON strings (`"1299.99"`), never floats, so
+  money adds up exactly. They must be `>= 0` with at most 2 decimals. Single currency for now.
+- **SKU** is the merchant's product code: trimmed, upper-cased (`lp-100` becomes `LP-100`), unique,
+  and not editable after creation, because orders and other systems identify products by it.
+- **Products are never deleted**, only deactivated (`is_active: false`): past orders keep
+  referring to them. Inactive products disappear from public reads.
+- **Category slugs** are lower-case words joined by hyphens (`smart-phones`), unique. A category
+  that still has products cannot be deleted (`409`).
+- **Images are URLs** (`http`/`https`). The image files themselves belong in object storage (S3,
+  R2, MinIO) behind a CDN, not in this service's database or container disk; the usual upload flow
+  is a pre-signed URL the client uploads to directly, which can be added later without changing
+  this schema.
+- Uniqueness and the category reference are enforced by database constraints, so they hold even
+  under concurrent requests; the API maps their violations to `409`/`422`.
+- `PATCH` changes only the fields sent; `null` clears an optional field and is a `422` for a
+  required one. Unknown fields are a `422`.
 
 ## Authentication
 
